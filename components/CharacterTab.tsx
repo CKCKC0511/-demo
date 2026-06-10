@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import ImageUploader from "./ImageUploader";
+import GenTimer from "./GenTimer";
 import { buildPortraitPrompt } from "@/lib/prompt";
 
 interface Props {
@@ -14,6 +15,8 @@ interface GenJob {
   status: "loading" | "done" | "error";
   url?: string;
   error?: string;
+  startedAt: number;
+  elapsedMs?: number;
 }
 
 const STYLE_CHIPS = [
@@ -25,7 +28,10 @@ const STYLE_CHIPS = [
   "3D 卡通渲染",
 ];
 
-const SIZES = ["2K", "4K"];
+const SIZES = [
+  { label: "2K · 9:16", value: "1440x2560" },
+  { label: "4K · 9:16", value: "2160x3840" },
+];
 
 export default function CharacterTab({ appliedPortrait, onApply }: Props) {
   const [styleText, setStyleText] = useState("");
@@ -35,7 +41,7 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
   const [styleImageName, setStyleImageName] = useState<string | null>(null);
   const [refImage, setRefImage] = useState<string | null>(null);
   const [refImageName, setRefImageName] = useState<string | null>(null);
-  const [size, setSize] = useState("2K");
+  const [size, setSize] = useState("1440x2560");
 
   // 多次生成：每次点击新建一个任务，可并发执行
   const [jobs, setJobs] = useState<GenJob[]>([]);
@@ -72,8 +78,9 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
   async function handleGenerate() {
     if (!promptDraft.trim()) return;
     const id = ++jobIdRef.current;
+    const start = Date.now();
     // 新任务插到最前面，可并发执行，保留历史结果
-    setJobs((prev) => [{ id, status: "loading" }, ...prev]);
+    setJobs((prev) => [{ id, status: "loading", startedAt: start }, ...prev]);
 
     // 快照当前输入，避免请求进行中用户改动影响这次生成
     const payload = {
@@ -96,11 +103,12 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
       if (!res.ok) throw new Error(data.error || "生成失败");
       const url = (data.images || []).find((u: string) => u);
       if (!url) throw new Error("未返回图片");
-      updateJob(id, { status: "done", url });
+      updateJob(id, { status: "done", url, elapsedMs: Date.now() - start });
     } catch (e) {
       updateJob(id, {
         status: "error",
         error: e instanceof Error ? e.message : "生成失败",
+        elapsedMs: Date.now() - start,
       });
     }
   }
@@ -122,7 +130,11 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
             rows={4}
             placeholder="描述角色与陪伴场景，例如：一位银发少女，穿米白色针织衫，温柔微笑，坐在窗边的午后阳光里……"
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              // 文字描述变化时强制让提示词重新自动同步（即使之前手动编辑过）
+              setPromptEdited(false);
+            }}
           />
         </div>
 
@@ -191,11 +203,11 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
           <div className="size-select">
             {SIZES.map((s) => (
               <button
-                key={s}
-                className={size === s ? "active" : ""}
-                onClick={() => setSize(s)}
+                key={s.value}
+                className={size === s.value ? "active" : ""}
+                onClick={() => setSize(s.value)}
               >
-                {s}
+                {s.label}
               </button>
             ))}
           </div>
@@ -301,6 +313,9 @@ export default function CharacterTab({ appliedPortrait, onApply }: Props) {
           <div className="gallery">
             {jobs.map((job) => (
               <div className="gallery-item" key={job.id}>
+                <div className="gallery-timer">
+                  <GenTimer startedAt={job.startedAt} elapsedMs={job.elapsedMs} />
+                </div>
                 {job.status === "loading" && (
                   <div className="gallery-state">
                     <div className="spinner" />

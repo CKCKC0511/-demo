@@ -1,19 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
+import GenTimer from "./GenTimer";
 
 interface GenJob {
   id: number;
   status: "loading" | "done" | "error";
   url?: string;
   error?: string;
+  startedAt: number;
+  elapsedMs?: number;
 }
 
-const SIZES = ["2K", "4K"];
+const SIZES = [
+  { label: "2K · 9:16", value: "1440x2560" },
+  { label: "4K · 9:16", value: "2160x3840" },
+];
 
 export default function TextToImageTab() {
   const [prompt, setPrompt] = useState("");
-  const [size, setSize] = useState("2K");
+  const [size, setSize] = useState("1440x2560");
 
   const [jobs, setJobs] = useState<GenJob[]>([]);
   const jobIdRef = useRef(0);
@@ -27,7 +33,8 @@ export default function TextToImageTab() {
   async function handleGenerate() {
     if (!prompt.trim()) return;
     const id = ++jobIdRef.current;
-    setJobs((prev) => [{ id, status: "loading" }, ...prev]);
+    const startedAt = Date.now();
+    setJobs((prev) => [{ id, status: "loading", startedAt }, ...prev]);
 
     const payload = { prompt, size };
 
@@ -41,11 +48,12 @@ export default function TextToImageTab() {
       if (!res.ok) throw new Error(data.error || "生成失败");
       const url = (data.images || []).find((u: string) => u);
       if (!url) throw new Error("未返回图片");
-      updateJob(id, { status: "done", url });
+      updateJob(id, { status: "done", url, elapsedMs: Date.now() - startedAt });
     } catch (e) {
       updateJob(id, {
         status: "error",
         error: e instanceof Error ? e.message : "生成失败",
+        elapsedMs: Date.now() - startedAt,
       });
     }
   }
@@ -76,11 +84,11 @@ export default function TextToImageTab() {
           <div className="size-select">
             {SIZES.map((s) => (
               <button
-                key={s}
-                className={size === s ? "active" : ""}
-                onClick={() => setSize(s)}
+                key={s.value}
+                className={size === s.value ? "active" : ""}
+                onClick={() => setSize(s.value)}
               >
-                {s}
+                {s.label}
               </button>
             ))}
           </div>
@@ -139,16 +147,21 @@ export default function TextToImageTab() {
                   <div className="gallery-state">
                     <div className="spinner" />
                     <div>绘制中…</div>
+                    <GenTimer startedAt={job.startedAt} />
                   </div>
                 )}
                 {job.status === "error" && (
-                  <div className="gallery-state error">⚠️ {job.error}</div>
+                  <div className="gallery-state error">
+                    ⚠️ {job.error}
+                    <GenTimer startedAt={job.startedAt} elapsedMs={job.elapsedMs} />
+                  </div>
                 )}
                 {job.status === "done" && job.url && (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={job.url} alt="生成的图片" />
                     <div className="gallery-actions">
+                      <GenTimer startedAt={job.startedAt} elapsedMs={job.elapsedMs} />
                       <a
                         className="copy-btn"
                         href={job.url}

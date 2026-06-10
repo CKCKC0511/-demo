@@ -10,7 +10,9 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 interface ProfileBody extends Partial<CharacterInfo> {
-  characterPortrait?: string; // 已应用的角色立绘（URL 或 data URL）
+  characterPortrait?: string; // 角色立绘（URL 或 data URL，可来自应用或手动上传）
+  systemPrompt?: string; // 可选：外显并编辑后的系统提示词
+  userPrompt?: string; // 可选：外显并编辑后的用户提示词
 }
 
 export async function POST(req: NextRequest) {
@@ -38,8 +40,14 @@ export async function POST(req: NextRequest) {
     };
 
     const profile = await chatVision({
-      systemPrompt: USER_PROFILE_SYSTEM,
-      userText: buildUserProfileUserText(info),
+      systemPrompt:
+        body.systemPrompt && body.systemPrompt.trim()
+          ? body.systemPrompt.trim()
+          : USER_PROFILE_SYSTEM,
+      userText:
+        body.userPrompt && body.userPrompt.trim()
+          ? body.userPrompt.trim()
+          : buildUserProfileUserText(info),
       images: [body.characterPortrait],
       temperature: 0.8,
     });

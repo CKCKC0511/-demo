@@ -4,9 +4,9 @@
 const ARK_BASE_URL =
   process.env.ARK_BASE_URL || "https://ark.cn-beijing.volces.com/api/v3";
 
-// 生图模型：Seedream 4.5（支持文生图 / 图生图 / 多图融合 / 参考生图）
+// 生图模型：Seedream 5.0（支持文生图 / 图生图 / 多图融合 / 参考生图）
 export const SEEDREAM_MODEL =
-  process.env.ARK_IMAGE_MODEL || "doubao-seedream-4-5-251128";
+  process.env.ARK_IMAGE_MODEL || "seedream-5-0-260128";
 
 // 视觉理解模型：用于画风提炼（看图说话）
 export const VISION_MODEL =
@@ -91,7 +91,22 @@ export interface ChatVisionParams {
   enableThinking?: boolean;
 }
 
-export async function chatVision(params: ChatVisionParams): Promise<string> {
+// token 用量（input = prompt_tokens，含图片折算；output = completion_tokens）
+export interface VisionUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface ChatVisionResult {
+  text: string;
+  usage?: VisionUsage;
+}
+
+// 返回文本 + token 用量的版本；chatVision 在其上封装，仅取文本，兼容旧调用方。
+export async function chatVisionDetailed(
+  params: ChatVisionParams
+): Promise<ChatVisionResult> {
   const apiKey = getApiKey();
 
   const userContent: VisionContent[] = [];
@@ -131,5 +146,20 @@ export async function chatVision(params: ChatVisionParams): Promise<string> {
   if (!text) {
     throw new Error("视觉模型未返回内容。");
   }
-  return text.trim();
+
+  const u = data?.usage;
+  const usage: VisionUsage | undefined = u
+    ? {
+        prompt_tokens: Number(u.prompt_tokens) || 0,
+        completion_tokens: Number(u.completion_tokens) || 0,
+        total_tokens: Number(u.total_tokens) || 0,
+      }
+    : undefined;
+
+  return { text: text.trim(), usage };
+}
+
+export async function chatVision(params: ChatVisionParams): Promise<string> {
+  const { text } = await chatVisionDetailed(params);
+  return text;
 }

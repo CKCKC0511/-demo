@@ -1,16 +1,32 @@
 "use client";
 
 import { useState } from "react";
+import ExperienceTab from "@/components/ExperienceTab";
 import CharacterTab from "@/components/CharacterTab";
 import UserTab from "@/components/UserTab";
+import UserRefTab from "@/components/UserRefTab";
 import StyleTab from "@/components/StyleTab";
 import DescribeTab from "@/components/DescribeTab";
 import TextToImageTab from "@/components/TextToImageTab";
+import TextImageToImageTab from "@/components/TextImageToImageTab";
+import ComparisonTab from "@/components/ComparisonTab";
 
-type Tab = "portrait" | "user" | "style" | "describe" | "t2i";
+type Tab =
+  | "experience"
+  | "portrait"
+  | "user"
+  | "style"
+  | "describe"
+  | "t2i"
+  | "ti2i"
+  | "compare";
+
+type UserSubTab = "text" | "ref";
 
 export default function Home() {
-  const [tab, setTab] = useState<Tab>("portrait");
+  const [tab, setTab] = useState<Tab>("experience");
+  // 用户立绘生成下的子 Tab：文字画风（提炼画风文生图） / 参考图直出（图生图）
+  const [userSubTab, setUserSubTab] = useState<UserSubTab>("text");
   // 跨 Tab 共享：已应用的角色立绘（点击「应用」后用作用户立绘输入）
   const [appliedPortrait, setAppliedPortrait] = useState<string | null>(null);
 
@@ -35,6 +51,12 @@ export default function Home() {
       </header>
 
       <div className="tabs">
+        <button
+          className={`tab ${tab === "experience" ? "active" : ""}`}
+          onClick={() => setTab("experience")}
+        >
+          功能体验
+        </button>
         <button
           className={`tab ${tab === "portrait" ? "active" : ""}`}
           onClick={() => setTab("portrait")}
@@ -66,20 +88,60 @@ export default function Home() {
         >
           文生图
         </button>
+        <button
+          className={`tab ${tab === "ti2i" ? "active" : ""}`}
+          onClick={() => setTab("ti2i")}
+        >
+          文+图生图
+        </button>
+        <button
+          className={`tab ${tab === "compare" ? "active" : ""}`}
+          onClick={() => setTab("compare")}
+        >
+          风格对比
+        </button>
       </div>
 
+      {tab === "experience" && (
+        <ExperienceTab appliedPortrait={appliedPortrait} onApply={handleApply} />
+      )}
       {tab === "portrait" && (
         <CharacterTab appliedPortrait={appliedPortrait} onApply={handleApply} />
       )}
       {tab === "user" && (
-        <UserTab
-          characterPortrait={appliedPortrait}
-          onGoToCharacterTab={() => setTab("portrait")}
-        />
+        <>
+          <div className="subtabs">
+            <button
+              className={`subtab ${userSubTab === "text" ? "active" : ""}`}
+              onClick={() => setUserSubTab("text")}
+            >
+              文字画风（先提炼画风再文生图）
+            </button>
+            <button
+              className={`subtab ${userSubTab === "ref" ? "active" : ""}`}
+              onClick={() => setUserSubTab("ref")}
+            >
+              参考图直出（图生图）
+            </button>
+          </div>
+          {userSubTab === "text" ? (
+            <UserTab
+              characterPortrait={appliedPortrait}
+              onGoToCharacterTab={() => setTab("portrait")}
+            />
+          ) : (
+            <UserRefTab
+              characterPortrait={appliedPortrait}
+              onGoToCharacterTab={() => setTab("portrait")}
+            />
+          )}
+        </>
       )}
       {tab === "style" && <StyleTab />}
       {tab === "describe" && <DescribeTab />}
       {tab === "t2i" && <TextToImageTab />}
+      {tab === "ti2i" && <TextImageToImageTab />}
+      {tab === "compare" && <ComparisonTab />}
 
       <p className="footer-note">
         由火山方舟 Seedream 4.5 驱动 · 仅供 Demo 演示

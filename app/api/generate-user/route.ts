@@ -6,8 +6,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 interface GenUserBody extends Partial<CharacterInfo> {
-  profile?: string; // 用户简介（上一步生成，可编辑）
-  characterPortrait?: string; // 角色立绘，作为风格参考图（输入图1）
+  styleText?: string; // 角色立绘提炼出的画风文字（用于保持同一画风）
   size?: string;
   prompt?: string; // 可选：外显并编辑后的提示词
 }
@@ -16,18 +15,6 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as GenUserBody;
 
-    if (!body.characterPortrait) {
-      return NextResponse.json(
-        { error: "缺少角色立绘，请先在「角色立绘生成」中生成并应用。" },
-        { status: 400 }
-      );
-    }
-    if (!body.profile || !body.profile.trim()) {
-      return NextResponse.json(
-        { error: "请先生成用户简介。" },
-        { status: 400 }
-      );
-    }
     if (!body.gender) {
       return NextResponse.json({ error: "请填写角色性别。" }, { status: 400 });
     }
@@ -39,16 +26,15 @@ export async function POST(req: NextRequest) {
       opening: body.opening,
     };
 
-    // 前端编辑后的提示词优先；否则按用户简介 + 角色信息自动拼装
+    // 前端编辑后的提示词优先；否则按画风文字 + 角色信息自动拼装
     const prompt =
       body.prompt && body.prompt.trim()
         ? body.prompt.trim()
-        : buildUserPortraitPrompt(body.profile, info);
+        : buildUserPortraitPrompt(body.styleText || "", info);
 
-    // 角色立绘作为风格参考图（输入图1），保证与角色立绘风格统一
+    // 纯文生图，不传角色立绘作为图像参考，避免参考图把用户性别 / 长相带偏
     const result = await generateImage({
       prompt,
-      images: [body.characterPortrait],
       size: body.size || "2K",
       watermark: false,
     });

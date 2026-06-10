@@ -19,10 +19,52 @@ export default function ImageUploader({
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // 上传时把图片缩放压缩后再转 base64，避免请求体过大触发 Vercel「Request Entity Too Large」
+  const MAX_EDGE = 1536; // 最长边像素上限
+  const JPEG_QUALITY = 0.85;
+
+  function downscaleDataUrl(dataUrl: string): Promise<string> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const { width, height } = img;
+        const scale = Math.min(1, MAX_EDGE / Math.max(width, height));
+        if (scale >= 1) {
+          // 已经足够小：仍统一压成 JPEG 以缩小体积（除非是透明 PNG，这里简单处理为 JPEG）
+          resolve(compress(img, width, height));
+          return;
+        }
+        resolve(
+          compress(img, Math.round(width * scale), Math.round(height * scale))
+        );
+      };
+      img.onerror = () => resolve(dataUrl); // 解析失败则退回原图
+      img.src = dataUrl;
+    });
+  }
+
+  function compress(img: HTMLImageElement, w: number, h: number): string {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return img.src;
+      ctx.drawImage(img, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+    } catch {
+      return img.src;
+    }
+  }
+
   function handleFile(file: File | undefined) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => onChange(reader.result as string, file.name);
+    reader.onload = async () => {
+      const original = reader.result as string;
+      const compressed = await downscaleDataUrl(original);
+      onChange(compressed, file.name);
+    };
     reader.readAsDataURL(file);
   }
 

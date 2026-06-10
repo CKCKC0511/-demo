@@ -9,7 +9,8 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 interface ExtractBody {
-  image?: string; // data URL 或 http(s) URL（必填）
+  image?: string; // data URL 或 http(s) URL（单图，兼容旧调用）
+  images?: string[]; // 多张参考图（优先生效）
   styleHint?: string; // 期望风格关键词（可选）
   systemPrompt?: string; // 可选：前端外显并编辑后的系统提示词
   userPrompt?: string; // 可选：前端外显并编辑后的用户提示词
@@ -19,9 +20,17 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as ExtractBody;
 
-    if (!body.image) {
+    const images = (
+      body.images && body.images.length > 0
+        ? body.images
+        : body.image
+        ? [body.image]
+        : []
+    ).filter((u): u is string => Boolean(u));
+
+    if (images.length === 0) {
       return NextResponse.json(
-        { error: "请先上传一张参考图。" },
+        { error: "请先上传至少一张参考图。" },
         { status: 400 }
       );
     }
@@ -35,7 +44,7 @@ export async function POST(req: NextRequest) {
         body.userPrompt && body.userPrompt.trim()
           ? body.userPrompt.trim()
           : buildStyleExtractionUserText(body.styleHint),
-      images: [body.image],
+      images,
       temperature: 0.7,
     });
 
